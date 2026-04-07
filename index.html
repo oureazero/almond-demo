@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Almond — Execution Intelligence Demo</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; background: #060c18; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+
+    // ─── DATA ─────────────────────────────────────────────────────────────────────
+
+    const CLIENT_TYPES = [
+      { id: "payment_co",         label: "Payment Company",     icon: "⚡" },
+      { id: "crypto_exchange",    label: "Crypto Exchange",     icon: "🔄" },
+      { id: "fx_provider",        label: "FX Provider",         icon: "💱" },
+      { id: "corporate_treasury", label: "Corporate Treasury",  icon: "🏛️" },
+      { id: "payroll_platform",   label: "Payroll Platform",    icon: "👥" },
+      { id: "remittance",         label: "Remittance Company",  icon: "🌍" },
+      { id: "neobank",            label: "Neobank / Fintech",   icon: "📱" },
+      { id: "other",              label: "Other",               icon: "+" },
+    ];
+
+    const USE_CASES = [
+      { id: "cross_border",      label: "Cross-border Payments" },
+      { id: "treasury",          label: "Treasury Management" },
+      { id: "payroll",           label: "Payroll Settlement" },
+      { id: "remittance_uc",     label: "Remittance Payouts" },
+      { id: "crypto_settlement", label: "Crypto-to-Fiat Settlement" },
+      { id: "b2b",               label: "B2B Trade Payments" },
+    ];
+
+    const VOLUME_BANDS = [
+      { id: "v1", label: "$500K – $5M",    monthly: 2.5 },
+      { id: "v2", label: "$5M – $25M",     monthly: 15 },
+      { id: "v3", label: "$25M – $100M",   monthly: 62.5 },
+      { id: "v4", label: "$100M – $500M",  monthly: 300 },
+      { id: "v5", label: "$500M+",         monthly: 750 },
+    ];
+
+    const CHALLENGES = [
+      { id: "fx_cost",         label: "Reducing FX Cost",           icon: "💸" },
+      { id: "speed",           label: "Improving Settlement Speed",  icon: "⚡" },
+      { id: "working_capital", label: "Freeing Up Working Capital",  icon: "🔓" },
+      { id: "coverage",        label: "Expanding Corridor Coverage", icon: "🗺️" },
+      { id: "biz_case",        label: "Building a Business Case",    icon: "📊" },
+      { id: "compliance",      label: "Simplifying Compliance",      icon: "✅" },
+    ];
+
+    const PRIMARY_CORRIDORS = [
+      "USD→MYR","USD→PHP","USD→IDR","USD→SGD",
+      "USD→MXN","USD→BRL","USD→ARS","USD→COP",
+      "USD→AED","USD→NGN","USD→KES","USD→GHS",
+      "EUR→MYR","EUR→PHP","EUR→NGN","EUR→MXN",
+      "GBP→MYR","GBP→INR","GBP→NGN","GBP→PHP",
+    ];
+
+    const COMING_CORRIDORS = [
+      "USD→INR","USD→BDT","USD→PKR","USD→VND",
+      "EUR→BRL","EUR→INR","GBP→BRL","USD→LKR",
+    ];
+
+    const CORRIDOR_SPREADS = {
+      "USD→MYR":1.8,"USD→PHP":2.0,"USD→IDR":2.2,"USD→SGD":1.0,
+      "USD→MXN":2.4,"USD→BRL":3.0,"USD→ARS":4.5,"USD→COP":3.2,
+      "USD→AED":1.5,"USD→NGN":4.0,"USD→KES":3.8,"USD→GHS":4.2,
+      "EUR→MYR":1.9,"EUR→PHP":2.1,"EUR→NGN":4.1,"EUR→MXN":2.5,
+      "GBP→MYR":1.9,"GBP→INR":1.8,"GBP→NGN":4.2,"GBP→PHP":2.1,
+      "USD→INR":1.7,"USD→BDT":3.5,"USD→PKR":4.0,"USD→VND":2.8,
+      "EUR→BRL":3.2,"EUR→INR":1.8,"GBP→BRL":3.3,"USD→LKR":3.6,
+    };
+    const ALMOND_SPREAD = 0.3;
+
+    const PEER_BENCHMARKS = {
+      "payment_co-v1":   [0.08, 12], "payment_co-v2":   [0.4,  28], "payment_co-v3":  [1.8, 19], "payment_co-v4":  [7.2, 9],  "payment_co-v5":  [18, 4],
+      "crypto_exchange-v1":[0.06,8], "crypto_exchange-v2":[0.3,15], "crypto_exchange-v3":[1.2,11],"crypto_exchange-v4":[5.5,6],"crypto_exchange-v5":[14,3],
+      "fx_provider-v1":  [0.10, 9],  "fx_provider-v2":  [0.5,  18], "fx_provider-v3": [2.2, 14], "fx_provider-v4": [9.0, 7],  "fx_provider-v5": [22, 3],
+      "corporate_treasury-v1":[0.05,6],"corporate_treasury-v2":[0.25,14],"corporate_treasury-v3":[1.1,10],"corporate_treasury-v4":[4.5,5],"corporate_treasury-v5":[11,2],
+      "payroll_platform-v1":[0.07,10],"payroll_platform-v2":[0.35,22],"payroll_platform-v3":[1.5,16],"payroll_platform-v4":[6.0,8],"payroll_platform-v5":[15,3],
+      "remittance-v1":   [0.09, 14], "remittance-v2":   [0.45, 31], "remittance-v3":  [2.0, 23], "remittance-v4":  [8.0, 11], "remittance-v5":  [20, 5],
+      "neobank-v1":      [0.07, 11], "neobank-v2":      [0.38, 24], "neobank-v3":     [1.6, 17], "neobank-v4":     [6.5, 8],  "neobank-v5":     [16, 4],
+      "other-v1":        [0.07, 8],  "other-v2":        [0.35, 16], "other-v3":       [1.5, 12], "other-v4":       [6.0, 6],  "other-v5":       [15, 3],
+    };
+
+    const RAIL_TIERS = [
+      { id: "trad_bank",  label: "Traditional Banks",           grade: "C", emoji: "🏦", color: "#ef4444", fxMarkup: 2.0, settlementLabel: "1–3 business days", settlementHours: 48, wcDays: 3,    description: "Wire transfers via correspondent banking" },
+      { id: "stablecoin", label: "Stablecoins / Digital Rails", grade: "B", emoji: "🪙", color: "#f59e0b", fxMarkup: 0.8, settlementLabel: "2–4 hours",          settlementHours: 3,  wcDays: 0.5,  description: "USDC/USDT on-chain payout rails" },
+      { id: "almond",     label: "Almond",                      grade: "A", emoji: "✦",  color: "#10b981", fxMarkup: 0.3, settlementLabel: "Near real time",      settlementHours: 0.25,wcDays: 0,  description: "Best-execution FX routing + instant settlement" },
+    ];
+
+    // ─── HELPERS ──────────────────────────────────────────────────────────────────
+
+    function calcSavings(monthlyUSDM, selectedRailIds) {
+      const almond     = RAIL_TIERS.find(r => r.id === "almond");
+      const monthlyUSD = monthlyUSDM * 1_000_000;
+      const annualUSD  = monthlyUSD * 12;
+      const count      = selectedRailIds.length;
+      const selRails   = selectedRailIds.map(id => RAIL_TIERS.find(r => r.id === id));
+      const avgFxMarkup = selRails.reduce((s, r) => s + r.fxMarkup, 0) / count;
+      const avgWcDays   = selRails.reduce((s, r) => s + r.wcDays, 0) / count;
+      const fxSaving    = annualUSD * ((avgFxMarkup - almond.fxMarkup) / 100);
+      const wcFreed     = (avgWcDays - almond.wcDays) * (monthlyUSD / 30);
+      return {
+        fxSaving, wcFreed, avgFxMarkup, avgWcDays,
+        isMixed:       selectedRailIds.includes("trad_bank") && selectedRailIds.includes("stablecoin"),
+        hasTraditional: selectedRailIds.includes("trad_bank"),
+        hasStablecoin:  selectedRailIds.includes("stablecoin"),
+      };
+    }
+
+    function fmt(n) {
+      if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+      if (n >= 1_000)     return `$${Math.round(n / 1_000)}K`;
+      return `$${Math.round(n)}`;
+    }
+    function pct(n) { return `${n.toFixed(1)}%`; }
+
+    // ─── STEP DOTS ────────────────────────────────────────────────────────────────
+
+    function StepDots({ total, current }) {
+      const visible = Math.min(total, 6);
+      const dotStep = Math.min(current, visible - 1);
+      return (
+        <div style={{ display:"flex", gap:8, justifyContent:"center", marginBottom:32 }}>
+          {Array.from({ length: visible }).map((_, i) => (
+            <div key={i} style={{
+              width: i === dotStep ? 24 : 8, height: 8, borderRadius: 4,
+              background: i === dotStep ? "#10b981" : i < dotStep ? "#064e3b" : "#1e293b",
+              transition: "all 0.3s ease",
+            }} />
+          ))}
+        </div>
+      );
+    }
+
+    // ─── ENERGY RATING ────────────────────────────────────────────────────────────
+
+    function EnergyRating({ currentRailIds, dimension, savings }) {
+      const getDimLabel = (tier, dim) => {
+        if (dim === "fx")    return `${tier.fxMarkup}% markup`;
+        if (dim === "speed") return tier.settlementLabel;
+        if (dim === "wc")    return tier.wcDays === 0 ? "No pre-funding" : `${tier.wcDays}d locked`;
+        return "";
+      };
+
+      const isMixed = currentRailIds.includes("trad_bank") && currentRailIds.includes("stablecoin");
+      const displayTiers = [...RAIL_TIERS].reverse();
+      const barWidths    = [100, 66, 33];
+
+      const almondCallout = (dim) => {
+        if (!savings) return null;
+        const { fxSaving, wcFreed, avgFxMarkup, hasStablecoin, hasTraditional } = savings;
+        const onlyStable = hasStablecoin && !hasTraditional;
+        if (dim === "fx") {
+          if (onlyStable) return `Almond's dynamic routing cuts your FX markup from ~${pct(avgFxMarkup)} to 0.3% — recovering ${fmt(fxSaving)} annually with no infrastructure change.`;
+          return `Almond routes dynamically across local exchange partners to achieve 0.3% — vs your current ~${pct(avgFxMarkup)}. That's ${fmt(fxSaving)} back annually.`;
+        }
+        if (dim === "speed") {
+          if (onlyStable) return `You're already on fast rails. Almond keeps settlement near real time while reducing your FX cost — no trade-off required.`;
+          if (isMixed)    return `Almond unifies all corridors to near real time — eliminating the two-tier settlement experience across your traditional and digital rails.`;
+          return `Almond settles near real time vs your current 1–3 business day wait — eliminating weekend gaps and freeing capital continuously.`;
+        }
+        if (dim === "wc") {
+          if (wcFreed > 100) return `Near-real-time settlement means no pre-funding sitting idle. Almond frees an estimated ${fmt(wcFreed)} per month that's currently locked in transit.`;
+          if (onlyStable)    return `Your working capital is already well-optimised on digital rails. Almond's contribution here is FX margin — ${fmt(fxSaving)}/year recovered.`;
+          return `No pre-funding required on Almond. Capital moves with the payment — not days before it.`;
+        }
+        return null;
+      };
+
+      const callout = almondCallout(dimension);
+
+      return (
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+          {displayTiers.map((tier, i) => {
+            const isSelected = currentRailIds.includes(tier.id);
+            const isAlmond   = tier.id === "almond";
+            const highlight  = isSelected || isAlmond;
+            return (
+              <div key={tier.id} style={{
+                display:"flex", alignItems:"center", gap:12, padding:"12px 16px", borderRadius:10,
+                border: isAlmond ? "2px solid #10b981" : isSelected ? `2px solid ${tier.color}` : "2px solid transparent",
+                background: isAlmond ? "#10b98118" : isSelected ? `${tier.color}18` : "#0f172a",
+                opacity: highlight ? 1 : 0.38, transition:"all 0.3s",
+                boxShadow: isAlmond ? "0 0 16px rgba(16,185,129,0.15)" : "none",
+              }}>
+                <div style={{
+                  width:36, height:36, borderRadius:8, background:tier.color, flexShrink:0,
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  fontFamily:"monospace", fontWeight:700, fontSize:18, color:"#fff",
+                }}>{tier.grade}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:4 }}>
+                    <span style={{ fontSize:12, fontWeight:600, color: highlight ? "#f1f5f9" : "#64748b", display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
+                      {tier.emoji} {tier.label}
+                      {isAlmond && <span style={{ fontSize:10, background:"#10b981", color:"#fff", padding:"1px 7px", borderRadius:4, fontWeight:700 }}>BEST IN CLASS</span>}
+                      {isSelected && !isAlmond && <span style={{ fontSize:10, background:tier.color, color:"#fff", padding:"1px 7px", borderRadius:4 }}>{isMixed ? "YOUR MIX" : "YOUR CURRENT"}</span>}
+                    </span>
+                    <span style={{ fontSize:11, color: highlight ? tier.color : "#334155", fontFamily:"monospace" }}>{getDimLabel(tier, dimension)}</span>
+                  </div>
+                  <div style={{ height:6, borderRadius:3, background:"#1e293b", overflow:"hidden" }}>
+                    <div style={{
+                      height:"100%", width:`${barWidths[i]}%`, borderRadius:3,
+                      background: highlight ? `linear-gradient(90deg,${tier.color}88,${tier.color})` : "#1e293b",
+                      transition:"width 0.6s ease",
+                    }}/>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {callout && currentRailIds.length > 0 && (
+            <div style={{
+              marginTop:4, padding:"12px 16px", borderRadius:10,
+              background:"linear-gradient(135deg,#10b98115,#0596690a)",
+              border:"1px solid #10b98140",
+              display:"flex", alignItems:"flex-start", gap:10,
+            }}>
+              <span style={{ fontSize:16, flexShrink:0, marginTop:1 }}>✦</span>
+              <div style={{ fontSize:12, color:"#6ee7b7", lineHeight:1.6 }}>{callout}</div>
+            </div>
+          )}
+          {isMixed && (
+            <div style={{ marginTop:2, padding:"10px 14px", borderRadius:8, background:"#1e293b", border:"1px dashed #334155", fontSize:11, color:"#64748b", lineHeight:1.5 }}>
+              <span style={{ color:"#f59e0b", fontWeight:700 }}>↓ Your blended average</span> across both rails sits between B and C.
+              {dimension === "fx"    && ` Weighted markup: ~${pct((RAIL_TIERS[0].fxMarkup + RAIL_TIERS[1].fxMarkup) / 2)}.`}
+              {dimension === "speed" && " Some corridors settle in hours, others in days."}
+              {dimension === "wc"    && " Pre-funding requirements vary by corridor."}
+              {" "}Almond consolidates both onto a single A-grade rail.
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ─── MAIN ────────────────────────────────────────────────────────────────────
+
+    function AlmondDemo() {
+      const [step,             setStep]             = useState(0);
+      const [clientType,       setClientType]       = useState(null);
+      const [useCase,          setUseCase]          = useState(null);
+      const [volume,           setVolume]           = useState(null);
+      const [rankedChallenges, setRankedChallenges] = useState([]);
+      const [corridors,        setCorridors]        = useState([]);
+      const [customCorridor,   setCustomCorridor]   = useState("");
+      const [currentRails,     setCurrentRails]     = useState([]);
+      const [animIn,           setAnimIn]           = useState(true);
+      const [resultsTab,       setResultsTab]       = useState("fx");
+      const [firstName,        setFirstName]        = useState("");
+      const [lastName,         setLastName]         = useState("");
+      const [workEmail,        setWorkEmail]        = useState("");
+      const [jobTitle,         setJobTitle]         = useState("");
+      const [companyName,      setCompanyName]      = useState("");
+      const [consentData,      setConsentData]      = useState(false);
+      const [consentFollowup,  setConsentFollowup]  = useState(false);
+      const [nextAction,       setNextAction]       = useState(null);
+      const [showCorridors,    setShowCorridors]    = useState(false);
+      const [linkCopied,       setLinkCopied]       = useState(false);
+
+      const TOTAL_STEPS = 8;
+
+      const goTo = (n) => {
+        setAnimIn(false);
+        setTimeout(() => { setStep(n); setAnimIn(true); }, 200);
+      };
+
+      const savings = volume && currentRails.length > 0
+        ? calcSavings(VOLUME_BANDS.find(v => v.id === volume).monthly, currentRails)
+        : null;
+
+      const toggleChallenge = (id) => setRankedChallenges(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
+      const toggleCorridor  = (c)  => setCorridors(p => p.includes(c) ? p.filter(x => x !== c) : [...p, c]);
+      const toggleRail      = (id) => setCurrentRails(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
+      const addCustom = () => {
+        const val = customCorridor.trim().toUpperCase();
+        if (val && !corridors.includes(val)) setCorridors(p => [...p, val]);
+        setCustomCorridor("");
+      };
+
+      const canProceed = [
+        clientType && useCase,
+        volume !== null,
+        rankedChallenges.length >= 1,
+        corridors.length >= 1,
+        currentRails.length >= 1,
+        true, true, true,
+      ][step];
+
+      const S = {
+        wrap: {
+          minHeight:"100vh", background:"#060c18",
+          backgroundImage:"radial-gradient(ellipse 80% 50% at 50% -10%,#0d2d1f55,transparent),radial-gradient(ellipse 40% 30% at 80% 90%,#10b98108,transparent)",
+          display:"flex", flexDirection:"column", alignItems:"center",
+          padding:"40px 16px 80px", fontFamily:"'DM Sans', sans-serif", color:"#f1f5f9",
+        },
+        card: {
+          width:"100%", maxWidth:640, background:"#0b1628", border:"1px solid #1e293b",
+          borderRadius:20, padding:"40px 40px 36px", boxShadow:"0 24px 64px rgba(0,0,0,0.6)",
+          opacity: animIn ? 1 : 0, transform: animIn ? "translateY(0)" : "translateY(12px)",
+          transition:"opacity 0.22s ease, transform 0.22s ease",
+        },
+        label:  { fontSize:11, fontWeight:700, letterSpacing:"0.12em", color:"#10b981", textTransform:"uppercase", marginBottom:8 },
+        h1:     { fontSize:26, fontWeight:700, color:"#f8fafc", marginBottom:6, lineHeight:1.2, fontFamily:"'DM Serif Display', serif" },
+        sub:    { fontSize:14, color:"#64748b", marginBottom:28, lineHeight:1.6 },
+        chip: (active, color="#10b981") => ({
+          padding:"10px 14px", borderRadius:10,
+          border:`1.5px solid ${active ? color : "#1e293b"}`,
+          background: active ? `${color}18` : "#0f172a",
+          color: active ? "#f8fafc" : "#64748b",
+          fontSize:13, fontWeight: active ? 600 : 400,
+          cursor:"pointer", transition:"all 0.18s", textAlign:"center", userSelect:"none",
+        }),
+        rankBadge: {
+          display:"inline-flex", alignItems:"center", justifyContent:"center",
+          width:20, height:20, borderRadius:"50%", background:"#10b981",
+          color:"#fff", fontSize:11, fontWeight:700, marginRight:6, flexShrink:0,
+        },
+        btn: (disabled) => ({
+          width:"100%", padding:"14px 0", borderRadius:12, border:"none",
+          background: disabled ? "#1e293b" : "linear-gradient(135deg,#10b981,#059669)",
+          color: disabled ? "#475569" : "#fff",
+          fontSize:15, fontWeight:700, cursor: disabled ? "not-allowed" : "pointer",
+          marginTop:24, transition:"all 0.2s",
+          boxShadow: disabled ? "none" : "0 4px 20px rgba(16,185,129,0.3)",
+        }),
+        divider: { height:1, background:"#1e293b", margin:"20px 0" },
+        metricBox: (color) => ({ background:`${color}12`, border:`1px solid ${color}33`, borderRadius:14, padding:"18px 20px", flex:1 }),
+      };
+
+      const Header = () => (
+        <div style={{ width:"100%", maxWidth:640, display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:28 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <div style={{ width:32, height:32, borderRadius:8, background:"linear-gradient(135deg,#10b981,#059669)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16 }}>✦</div>
+            <span style={{ fontFamily:"'DM Serif Display', serif", fontSize:20, color:"#f8fafc", letterSpacing:"-0.02em" }}>almond.</span>
+          </div>
+          {step > 0 && step < 6 && (
+            <button onClick={() => goTo(step-1)} style={{ background:"transparent", border:"1px solid #1e293b", color:"#64748b", borderRadius:8, padding:"6px 14px", fontSize:13, cursor:"pointer" }}>← Back</button>
+          )}
+        </div>
+      );
+
+      const Step0 = () => (
+        <>
+          <div style={S.label}>Step 1 of 5</div>
+          <div style={S.h1}>Tell us about yourself</div>
+          <div style={S.sub}>No sign-up needed. We'll tailor everything to your context.</div>
+          <div style={{ fontSize:13, fontWeight:600, color:"#94a3b8", marginBottom:10 }}>What type of company are you?</div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:8, marginBottom:24 }}>
+            {CLIENT_TYPES.map(ct => (
+              <div key={ct.id} onClick={() => setClientType(ct.id)} style={{ ...S.chip(clientType===ct.id), display:"flex", flexDirection:"column", alignItems:"center", gap:4, padding:"12px 8px" }}>
+                <span style={{ fontSize:20 }}>{ct.icon}</span>
+                <span style={{ fontSize:11, lineHeight:1.3 }}>{ct.label}</span>
+              </div>
+            ))}
+          </div>
+          <div style={S.divider}/>
+          <div style={{ fontSize:13, fontWeight:600, color:"#94a3b8", marginBottom:10 }}>Primary use case</div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8 }}>
+            {USE_CASES.map(uc => (
+              <div key={uc.id} onClick={() => setUseCase(uc.id)} style={S.chip(useCase===uc.id)}>{uc.label}</div>
+            ))}
+          </div>
+          <button style={S.btn(!canProceed)} disabled={!canProceed} onClick={() => goTo(1)}>Continue →</button>
+        </>
+      );
+
+      const Step1 = () => (
+        <>
+          <div style={S.label}>Step 2 of 5</div>
+          <div style={S.h1}>What's your monthly payment volume?</div>
+          <div style={S.sub}>Used to calculate your personalised savings estimate.</div>
+          <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+            {VOLUME_BANDS.map(v => (
+              <div key={v.id} onClick={() => setVolume(v.id)} style={{ ...S.chip(volume===v.id), textAlign:"left", padding:"14px 18px", fontSize:14 }}>
+                {volume===v.id && <span style={{ color:"#10b981", marginRight:8 }}>✦</span>}
+                {v.label} <span style={{ color:"#475569", fontSize:12, marginLeft:4 }}>per month</span>
+              </div>
+            ))}
+          </div>
+          <button style={S.btn(!canProceed)} disabled={!canProceed} onClick={() => goTo(2)}>Continue →</button>
+        </>
+      );
+
+      const Step2 = () => (
+        <>
+          <div style={S.label}>Step 3 of 5</div>
+          <div style={S.h1}>Rank your priorities</div>
+          <div style={S.sub}>Click in order of importance — first click = top priority.</div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+            {CHALLENGES.map(ch => {
+              const rank = rankedChallenges.indexOf(ch.id);
+              const isSel = rank !== -1;
+              return (
+                <div key={ch.id} onClick={() => toggleChallenge(ch.id)} style={{
+                  padding:"14px", borderRadius:12, cursor:"pointer", transition:"all 0.18s", userSelect:"none",
+                  border: isSel ? "1.5px solid #10b981" : "1.5px solid #1e293b",
+                  background: isSel ? "#10b98118" : "#0f172a",
+                  color: isSel ? "#f8fafc" : "#64748b",
+                  display:"flex", alignItems:"center", gap:10,
+                }}>
+                  {isSel
+                    ? <span style={S.rankBadge}>{rank+1}</span>
+                    : <span style={{ width:20, height:20, borderRadius:"50%", border:"1.5px solid #1e293b", display:"inline-flex", alignItems:"center", justifyContent:"center", fontSize:10, color:"#334155", flexShrink:0 }}>○</span>}
+                  <div style={{ fontSize:13, fontWeight:600, lineHeight:1.2 }}>{ch.icon} {ch.label}</div>
+                </div>
+              );
+            })}
+          </div>
+          {rankedChallenges.length > 0 && (
+            <div style={{ marginTop:16, padding:"12px 16px", borderRadius:10, background:"#0f172a", border:"1px solid #1e293b" }}>
+              <div style={{ fontSize:11, color:"#10b981", fontWeight:700, letterSpacing:"0.08em", marginBottom:6 }}>YOUR PRIORITY ORDER</div>
+              {rankedChallenges.map((id, i) => {
+                const ch = CHALLENGES.find(c => c.id===id);
+                return (
+                  <div key={id} style={{ display:"flex", alignItems:"center", gap:8, marginBottom: i < rankedChallenges.length-1 ? 4 : 0 }}>
+                    <span style={S.rankBadge}>{i+1}</span>
+                    <span style={{ fontSize:12, color:"#94a3b8" }}>{ch.icon} {ch.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <button style={S.btn(!canProceed)} disabled={!canProceed} onClick={() => goTo(3)}>Continue →</button>
+        </>
+      );
+
+      const Step3 = () => (
+        <>
+          <div style={S.label}>Step 4 of 5</div>
+          <div style={S.h1}>Which corridors do you run?</div>
+          <div style={S.sub}>Select all that apply.</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginBottom:16 }}>
+            {PRIMARY_CORRIDORS.map(c => (
+              <div key={c} onClick={() => toggleCorridor(c)} style={{ ...S.chip(corridors.includes(c)), padding:"7px 12px", fontSize:12 }}>{c}</div>
+            ))}
+          </div>
+          <div style={{ fontSize:11, fontWeight:700, color:"#f59e0b", letterSpacing:"0.1em", marginBottom:8 }}>COMING SOON — CLICK TO REGISTER INTEREST</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginBottom:20 }}>
+            {COMING_CORRIDORS.map(c => (
+              <div key={c} onClick={() => toggleCorridor(c)} style={{
+                padding:"7px 12px", borderRadius:8, fontSize:12, cursor:"pointer", userSelect:"none",
+                border: corridors.includes(c) ? "1.5px solid #f59e0b" : "1.5px dashed #334155",
+                background: corridors.includes(c) ? "#f59e0b18" : "#0f172a",
+                color: corridors.includes(c) ? "#fef3c7" : "#64748b",
+                transition:"all 0.18s",
+              }}>{c}{corridors.includes(c) ? " ✓" : ""}</div>
+            ))}
+          </div>
+          <div style={{ display:"flex", gap:8 }}>
+            <input value={customCorridor} onChange={e => setCustomCorridor(e.target.value)}
+              onKeyDown={e => e.key==="Enter" && addCustom()}
+              placeholder="e.g. USD→ZAR — not seeing your corridor? Add it"
+              style={{ flex:1, padding:"11px 14px", borderRadius:10, border:"1px solid #1e293b", background:"#0f172a", color:"#f1f5f9", fontSize:13, outline:"none" }}
+            />
+            <button onClick={addCustom} style={{ padding:"11px 16px", borderRadius:10, border:"1px solid #10b981", background:"transparent", color:"#10b981", fontSize:13, cursor:"pointer", fontWeight:600 }}>Add</button>
+          </div>
+          {corridors.length > 0 && (
+            <div style={{ marginTop:12, display:"flex", flexWrap:"wrap", gap:6 }}>
+              {corridors.map(c => (
+                <span key={c} onClick={() => toggleCorridor(c)} style={{ padding:"4px 10px", borderRadius:20, fontSize:11, cursor:"pointer", background:"#10b98122", color:"#10b981", border:"1px solid #10b98144" }}>{c} ✕</span>
+              ))}
+            </div>
+          )}
+          <button style={S.btn(!canProceed)} disabled={!canProceed} onClick={() => goTo(4)}>Continue →</button>
+        </>
+      );
+
+      const Step4 = () => (
+        <>
+          <div style={S.label}>Step 5 of 5</div>
+          <div style={S.h1}>How are you settling today?</div>
+          <div style={S.sub}>Select all that apply.</div>
+          <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+            {RAIL_TIERS.filter(r => r.id !== "almond").map(tier => {
+              const isSel = currentRails.includes(tier.id);
+              return (
+                <div key={tier.id} onClick={() => toggleRail(tier.id)} style={{
+                  padding:"18px 20px", borderRadius:14, cursor:"pointer", transition:"all 0.2s",
+                  border: isSel ? `2px solid ${tier.color}` : "2px solid #1e293b",
+                  background: isSel ? `${tier.color}15` : "#0f172a",
+                  display:"flex", alignItems:"center", gap:16,
+                }}>
+                  <div style={{ width:22, height:22, borderRadius:6, flexShrink:0, border: isSel ? `2px solid ${tier.color}` : "2px solid #334155", background: isSel ? tier.color : "transparent", display:"flex", alignItems:"center", justifyContent:"center", fontSize:13, transition:"all 0.2s" }}>
+                    {isSel && <span style={{ color:"#fff", fontWeight:700 }}>✓</span>}
+                  </div>
+                  <div style={{ width:44, height:44, borderRadius:10, background: isSel ? tier.color : "#1e293b", display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, flexShrink:0, transition:"background 0.2s" }}>{tier.emoji}</div>
+                  <div style={{ flex:1 }}>
+                    <div style={{ fontWeight:700, fontSize:15, color: isSel ? "#f8fafc" : "#94a3b8" }}>{tier.label}</div>
+                    <div style={{ fontSize:12, color:"#475569", marginTop:2 }}>{tier.description}</div>
+                  </div>
+                  <div style={{ width:36, height:36, borderRadius:8, background:tier.color, display:"flex", alignItems:"center", justifyContent:"center", fontWeight:700, fontSize:18, color:"#fff" }}>{tier.grade}</div>
+                </div>
+              );
+            })}
+          </div>
+          {currentRails.length === 2 && (
+            <div style={{ marginTop:16, padding:"12px 16px", borderRadius:10, background:"#f59e0b10", border:"1px solid #f59e0b33", fontSize:13, color:"#fcd34d", lineHeight:1.6 }}>
+              <span style={{ fontWeight:700 }}>Mixed infrastructure detected.</span> We'll calculate blended savings across both your traditional and digital rails.
+            </div>
+          )}
+          <button style={S.btn(!canProceed)} disabled={!canProceed} onClick={() => goTo(5)}>See my results →</button>
+        </>
+      );
+
+      const Step5 = () => {
+        const s  = savings;
+        const tc = rankedChallenges[0] ? CHALLENGES.find(c => c.id === rankedChallenges[0]) : null;
+        const { isMixed, hasTraditional, hasStablecoin } = s;
+        const onlyStable = hasStablecoin && !hasTraditional;
+        const onlyTrad   = hasTraditional && !hasStablecoin;
+        const volM       = VOLUME_BANDS.find(v => v.id === volume).monthly;
+
+        const railLabel = isMixed ? "your blended traditional + digital rail setup" : onlyTrad ? "traditional banking" : "stablecoin rails";
+
+        const liveCorrIds = corridors.filter(c => PRIMARY_CORRIDORS.includes(c));
+        const perCorrVolM = liveCorrIds.length > 0 ? volM / liveCorrIds.length : volM;
+        const corrRows = liveCorrIds.map(c => {
+          const tradSpread    = CORRIDOR_SPREADS[c] ?? 2.0;
+          const currentSpread = isMixed ? (tradSpread + 0.8) / 2 : onlyStable ? 0.8 : tradSpread;
+          const annualVol     = perCorrVolM * 1_000_000 * 12;
+          const saving        = annualVol * ((currentSpread - ALMOND_SPREAD) / 100);
+          return { corridor: c, currentSpread, saving, isHigh: tradSpread >= 3.0 };
+        }).sort((a, b) => b.saving - a.saving);
+
+        const totalCorrSaving = corrRows.reduce((s, r) => s + r.saving, 0);
+        const benchKey   = `${clientType}-${volume}`;
+        const benchData  = PEER_BENCHMARKS[benchKey];
+        const benchAnnual = benchData ? benchData[0] * 1_000_000 : null;
+        const benchN      = benchData ? benchData[1] : null;
+        const vsTypical   = benchAnnual ? ((s.fxSaving - benchAnnual) / benchAnnual * 100) : null;
+
+        const hashStr = `${clientType}|${volume}|${currentRails.join(",")}|${corridors.slice(0,3).join(",")}`;
+        const linkHash = hashStr.split("").reduce((a,c)=>((a<<5)-a+c.charCodeAt(0))|0, 0).toString(36).replace("-","").slice(0,8);
+        const shareUrl = `almond.fi/demo/${linkHash}`;
+        const handleCopy = () => { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2000); };
+
+        const getStatement = () => {
+          const vFmt = fmt(s.fxSaving), wFmt = fmt(s.wcFreed);
+          if (isMixed) return `You're running a hybrid infrastructure — part traditional rails, part stablecoins. Almond unifies both onto a single best-execution layer. Blended FX markup ~${pct(s.avgFxMarkup)}. Almond brings that to 0.3% — ${vFmt} annually.`;
+          if (onlyStable) return `You're already on digital rails — settlement speed is solved. Almond adds value on the FX execution layer. Typical stablecoin FX markup: 0.6–1.0%. Almond targets 0.3% — that's ${vFmt} annually at your volume.`;
+          return `You're on traditional rails. Almond replaces your correspondent banking chain with a direct best-execution routing layer. Your bank markup averages ~${pct(s.avgFxMarkup)}. Almond routes to achieve 0.3% — an estimated ${vFmt} annually.`;
+        };
+
+        const tabs = [{ id:"fx", label:"💸 FX Cost" }, { id:"speed", label:"⚡ Speed" }, { id:"wc", label:"🔓 Working Capital" }];
+
+        return (
+          <>
+            <div style={{ textAlign:"center", marginBottom:20 }}>
+              <div style={{ fontSize:11, fontWeight:700, color:"#10b981", letterSpacing:"0.12em", marginBottom:6 }}>YOUR PERSONALISED ESTIMATE</div>
+              <div style={{ fontSize:42, fontWeight:700, color:"#10b981", lineHeight:1, marginBottom:4 }}>{fmt(s.fxSaving)}</div>
+              <div style={{ fontSize:14, color:"#64748b" }}>estimated annual FX savings vs {railLabel}</div>
+            </div>
+
+            {benchAnnual && (
+              <div style={{ marginBottom:20, padding:"12px 16px", borderRadius:12, background: vsTypical >= 0 ? "#10b98112" : "#6366f112", border: `1px solid ${vsTypical >= 0 ? "#10b98133" : "#6366f133"}`, display:"flex", alignItems:"center", gap:12 }}>
+                <div style={{ fontSize:24, flexShrink:0 }}>{vsTypical >= 0 ? "📈" : "📊"}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontSize:11, fontWeight:700, color: vsTypical >= 0 ? "#10b981" : "#818cf8", letterSpacing:"0.08em", marginBottom:3 }}>PEER BENCHMARK · {benchN} SIMILAR COMPANIES</div>
+                  <div style={{ fontSize:13, color:"#94a3b8", lineHeight:1.5 }}>
+                    {CLIENT_TYPES.find(c=>c.id===clientType)?.label}s at your volume typically save <span style={{ color:"#f1f5f9", fontWeight:600 }}>{fmt(benchAnnual)}/yr</span> with Almond.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display:"flex", gap:12, marginBottom:24 }}>
+              <div style={S.metricBox("#10b981")}>
+                <div style={{ fontSize:11, fontWeight:700, color:"#10b981", letterSpacing:"0.1em", marginBottom:6 }}>FX COST</div>
+                <div style={{ fontSize:22, fontWeight:700, color:"#f8fafc", fontFamily:"monospace" }}>0.3%</div>
+                <div style={{ fontSize:11, color:"#475569", marginTop:2 }}>vs ~{pct(s.avgFxMarkup)} today</div>
+              </div>
+              <div style={S.metricBox("#6366f1")}>
+                <div style={{ fontSize:11, fontWeight:700, color:"#818cf8", letterSpacing:"0.1em", marginBottom:6 }}>SETTLEMENT</div>
+                <div style={{ fontSize:20, fontWeight:700, color:"#f8fafc", fontFamily:"monospace" }}>{isMixed ? "Unified" : onlyStable ? "Maintained" : "~15 min"}</div>
+                <div style={{ fontSize:11, color:"#475569", marginTop:2 }}>{isMixed ? "All corridors near real time" : onlyStable ? "Speed preserved, cost drops" : "vs 1–3 business days"}</div>
+              </div>
+              <div style={S.metricBox("#f59e0b")}>
+                <div style={{ fontSize:11, fontWeight:700, color:"#fbbf24", letterSpacing:"0.1em", marginBottom:6 }}>WORKING CAPITAL</div>
+                <div style={{ fontSize:22, fontWeight:700, color:"#f8fafc", fontFamily:"monospace" }}>{s.wcFreed > 100 ? fmt(s.wcFreed) : "—"}</div>
+                <div style={{ fontSize:11, color:"#475569", marginTop:2 }}>{s.wcFreed > 100 ? "freed per month" : onlyStable ? "Already optimised" : "Minimal pre-funding"}</div>
+              </div>
+            </div>
+
+            {corrRows.length > 0 && (
+              <div style={{ marginBottom:24 }}>
+                <div onClick={() => setShowCorridors(!showCorridors)} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", cursor:"pointer", marginBottom: showCorridors ? 12 : 0 }}>
+                  <div style={{ fontSize:13, fontWeight:700, color:"#94a3b8" }}>🗺️ Savings by corridor <span style={{ fontSize:11, fontWeight:400, color:"#475569", marginLeft:8 }}>{corrRows.length} corridor{corrRows.length > 1 ? "s" : ""} · {fmt(totalCorrSaving)}/yr total</span></div>
+                  <div style={{ fontSize:12, color:"#10b981", fontWeight:600 }}>{showCorridors ? "▲ Hide" : "▼ Show"}</div>
+                </div>
+                {showCorridors && (
+                  <div style={{ borderRadius:12, overflow:"hidden", border:"1px solid #1e293b" }}>
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 80px 90px 90px", padding:"8px 14px", background:"#0f172a", borderBottom:"1px solid #1e293b" }}>
+                      {["CORRIDOR","SPREAD","ALMOND","SAVING"].map(h => (
+                        <div key={h} style={{ fontSize:9, fontWeight:700, color:"#475569", letterSpacing:"0.1em" }}>{h}</div>
+                      ))}
+                    </div>
+                    {corrRows.map((row, i) => (
+                      <div key={row.corridor} style={{ display:"grid", gridTemplateColumns:"1fr 80px 90px 90px", padding:"10px 14px", alignItems:"center", background: i % 2 === 0 ? "#0b1628" : "#0d1a30", borderBottom: i < corrRows.length - 1 ? "1px solid #1e293b" : "none" }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                          <span style={{ fontSize:13, fontWeight:600, color:"#f1f5f9", fontFamily:"monospace" }}>{row.corridor}</span>
+                          {row.isHigh && <span style={{ fontSize:9, background:"#ef444420", color:"#f87171", padding:"1px 6px", borderRadius:4, fontWeight:700 }}>HIGH SPREAD</span>}
+                        </div>
+                        <div style={{ fontSize:12, color:"#ef4444", fontFamily:"monospace" }}>{pct(row.currentSpread)}</div>
+                        <div style={{ fontSize:12, color:"#10b981", fontFamily:"monospace" }}>{pct(ALMOND_SPREAD)}</div>
+                        <div style={{ fontSize:12, color:"#10b981", fontWeight:700, fontFamily:"monospace" }}>{fmt(row.saving)}</div>
+                      </div>
+                    ))}
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 80px 90px 90px", padding:"10px 14px", background:"#10b98112", borderTop:"1px solid #10b98133" }}>
+                      <div style={{ fontSize:11, fontWeight:700, color:"#10b981" }}>TOTAL ANNUAL SAVING</div>
+                      <div/><div/>
+                      <div style={{ fontSize:13, fontWeight:700, color:"#10b981", fontFamily:"monospace" }}>{fmt(totalCorrSaving)}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ fontSize:13, fontWeight:700, color:"#94a3b8", marginBottom:10 }}>Efficiency Rating {tc && <span style={{ color:"#64748b", fontWeight:400 }}> — {tc.icon} {tc.label}</span>}</div>
+            <div style={{ display:"flex", gap:8, marginBottom:14 }}>
+              {tabs.map(t => (
+                <button key={t.id} onClick={() => setResultsTab(t.id)} style={{ flex:1, padding:"8px 0", borderRadius:8, border:"1.5px solid", borderColor: resultsTab===t.id ? "#10b981" : "#1e293b", background: resultsTab===t.id ? "#10b98118" : "transparent", color: resultsTab===t.id ? "#10b981" : "#475569", fontSize:12, fontWeight:600, cursor:"pointer", transition:"all 0.18s" }}>{t.label}</button>
+              ))}
+            </div>
+            <EnergyRating currentRailIds={currentRails} dimension={resultsTab} savings={savings} />
+
+            <div style={S.divider}/>
+
+            <div style={{ padding:"14px 16px", borderRadius:12, background:"#0f172a", border:"1px solid #1e293b", marginBottom:16 }}>
+              <div style={{ fontSize:11, color:"#10b981", fontWeight:700, letterSpacing:"0.1em", marginBottom:6 }}>YOUR PERSONALISED ANALYSIS</div>
+              <div style={{ fontSize:13, color:"#94a3b8", lineHeight:1.75 }}>{getStatement()}</div>
+            </div>
+
+            <div style={{ padding:"14px 16px", borderRadius:12, background:"#0f172a", border:"1px solid #1e293b", marginBottom:20 }}>
+              <div style={{ fontSize:11, color:"#94a3b8", fontWeight:700, letterSpacing:"0.08em", marginBottom:8 }}>🔗 SHARE THIS ANALYSIS</div>
+              <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                <div style={{ flex:1, padding:"9px 12px", borderRadius:8, background:"#1e293b", fontSize:12, color:"#94a3b8", fontFamily:"monospace", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{shareUrl}</div>
+                <button onClick={handleCopy} style={{ padding:"9px 16px", borderRadius:8, flexShrink:0, background: linkCopied ? "#10b981" : "transparent", border:"1px solid #10b981", color: linkCopied ? "#fff" : "#10b981", fontSize:12, fontWeight:600, cursor:"pointer", transition:"all 0.2s" }}>{linkCopied ? "✓ Copied!" : "Copy link"}</button>
+              </div>
+            </div>
+
+            <button onClick={() => goTo(6)} style={{ width:"100%", padding:"14px 0", borderRadius:12, border:"none", background:"linear-gradient(135deg,#10b981,#059669)", color:"#fff", fontSize:15, fontWeight:700, cursor:"pointer", boxShadow:"0 4px 20px rgba(16,185,129,0.3)" }}>Get my summary →</button>
+            <div style={{ fontSize:11, color:"#334155", marginTop:8, textAlign:"center" }}>We'll email you this analysis as a branded PDF. No spam.</div>
+          </>
+        );
+      };
+
+      const Step7 = () => (
+        <>
+          <div style={{ textAlign:"center", marginBottom:28 }}>
+            <div style={{ width:48, height:48, borderRadius:12, background:"linear-gradient(135deg,#10b981,#059669)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22, margin:"0 auto 14px" }}>✦</div>
+            <div style={S.h1}>You're all set, {firstName}!</div>
+            <div style={{ fontSize:13, color:"#64748b", marginTop:4, lineHeight:1.6 }}>Your personalised analysis is on its way to <span style={{ color:"#10b981" }}>{workEmail}</span></div>
+          </div>
+          <div style={{ padding:"12px 16px", borderRadius:10, background:"#10b98112", border:"1px solid #10b98133", marginBottom:24, display:"flex", alignItems:"center", gap:10 }}>
+            <span style={{ color:"#10b981", fontWeight:700, fontSize:14 }}>✓</span>
+            <span style={{ fontSize:13, color:"#10b981", fontWeight:600 }}>Our team has been notified and will be in touch within 1 business day.</span>
+          </div>
+          <div style={{ fontSize:14, fontWeight:700, color:"#f8fafc", marginBottom:14 }}>What would you like to do next?</div>
+          {[
+            { id:"call", icon:"📅", label:"Book a 30-minute call with our Treasury Solutions team", primary:true },
+            { id:"pdf",  icon:"📄", label:"Email me this summary as a branded PDF" },
+            { id:"share",icon:"🔗", label:"Share with a colleague" },
+          ].map(opt => (
+            <div key={opt.id} onClick={() => setNextAction(opt.id)} style={{
+              padding: opt.primary ? "16px 20px" : "14px 20px", borderRadius:12, marginBottom:10, cursor:"pointer",
+              background: opt.primary ? "linear-gradient(135deg,#10b981,#059669)" : nextAction===opt.id ? "#10b98112" : "#0f172a",
+              border: opt.primary ? "none" : `${nextAction===opt.id ? "2px" : "1.5px"} solid ${nextAction===opt.id ? "#10b981" : "#1e293b"}`,
+              boxShadow: opt.primary ? "0 4px 20px rgba(16,185,129,0.35)" : "none",
+              display:"flex", alignItems:"center", justifyContent:"center", gap:10,
+              transition:"all 0.18s",
+            }}>
+              <span style={{ fontSize:18 }}>{opt.icon}</span>
+              <span style={{ fontSize:14, fontWeight: opt.primary ? 700 : 600, color: opt.primary ? "#fff" : nextAction===opt.id ? "#10b981" : "#94a3b8" }}>{opt.label}</span>
+            </div>
+          ))}
+          <div style={{ fontSize:11, color:"#334155", textAlign:"center", marginTop:16 }}>Questions? Email us at <span style={{ color:"#10b981" }}>hello@almond.fi</span></div>
+        </>
+      );
+
+      const JOB_TITLES = ["CEO / Founder","CFO / Finance Lead","VP / Head of Payments","Treasury Manager","Product Manager","BD / Partnerships","Engineer / Technical","Other"];
+      const contactOk  = firstName && lastName && workEmail.includes("@") && workEmail.includes(".") && companyName && consentData;
+      const inStyle    = { width:"100%", padding:"11px 14px", borderRadius:10, border:"1px solid #1e293b", background:"#0f172a", color:"#f1f5f9", fontSize:13, outline:"none", boxSizing:"border-box" };
+      const lbStyle    = { fontSize:13, fontWeight:600, color:"#94a3b8", marginBottom:6, display:"block" };
+      const CbRow = ({ checked, setter, label, optional }) => (
+        <div onClick={() => setter(!checked)} style={{ display:"flex", alignItems:"flex-start", gap:12, padding:"12px 14px", borderRadius:10, border:`1.5px solid ${checked?"#10b981":"#1e293b"}`, background: checked?"#10b98110":"#0f172a", cursor:"pointer", userSelect:"none", marginBottom:10 }}>
+          <div style={{ width:20, height:20, borderRadius:5, border:`2px solid ${checked?"#10b981":"#334155"}`, background: checked?"#10b981":"transparent", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, marginTop:1, transition:"all 0.15s" }}>
+            {checked && <span style={{ color:"#fff", fontSize:12, fontWeight:700 }}>✓</span>}
+          </div>
+          <div style={{ fontSize:13, color: checked?"#f1f5f9":"#64748b", lineHeight:1.5 }}>{label} {optional && <span style={{ color:"#475569" }}>(Optional)</span>}</div>
+        </div>
+      );
+
+      const renderStep = () => {
+        if (step === 6) return (
+          <>
+            <div style={S.label}>Almost there</div>
+            <div style={S.h1}>Where should we send your summary?</div>
+            <div style={S.sub}>Business email addresses only.</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:14 }}>
+              <div><label style={lbStyle}>First Name</label><input value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="Sarah" style={inStyle}/></div>
+              <div><label style={lbStyle}>Last Name</label><input value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="Chen" style={inStyle}/></div>
+            </div>
+            <div style={{ marginBottom:14 }}>
+              <label style={lbStyle}>Work Email Address</label>
+              <input value={workEmail} onChange={e=>setWorkEmail(e.target.value)} placeholder="sarah.chen@company.com" style={inStyle}/>
+            </div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:20 }}>
+              <div>
+                <label style={lbStyle}>Job Title</label>
+                <select value={jobTitle} onChange={e=>setJobTitle(e.target.value)} style={{ ...inStyle, appearance:"none", WebkitAppearance:"none", color: jobTitle?"#f1f5f9":"#475569" }}>
+                  <option value="" disabled hidden>Select your role</option>
+                  {JOB_TITLES.map(j=><option key={j} value={j}>{j}</option>)}
+                </select>
+              </div>
+              <div><label style={lbStyle}>Company Name</label><input value={companyName} onChange={e=>setCompanyName(e.target.value)} placeholder="Acme Payments Ltd" style={inStyle}/></div>
+            </div>
+            <CbRow checked={consentData} setter={setConsentData} label="I agree to Almond Fintech storing and processing my information to personalise this experience."/>
+            <CbRow checked={consentFollowup} setter={setConsentFollowup} label="I'm happy for an Almond team member to follow up based on my results." optional/>
+            <div style={{ display:"flex", gap:10, marginTop:4 }}>
+              <button onClick={() => goTo(5)} style={{ padding:"13px 20px", borderRadius:10, border:"1px solid #1e293b", background:"transparent", color:"#64748b", fontSize:14, fontWeight:600, cursor:"pointer" }}>← Back</button>
+              <button onClick={() => contactOk && goTo(7)} style={{ flex:1, padding:"13px 0", borderRadius:10, border:"none", background: contactOk ? "linear-gradient(135deg,#10b981,#059669)" : "#1e293b", color: contactOk ? "#fff" : "#475569", fontSize:14, fontWeight:700, cursor: contactOk ? "pointer" : "not-allowed", transition:"all 0.2s" }}>Get my summary →</button>
+            </div>
+          </>
+        );
+        const steps = [Step0, Step1, Step2, Step3, Step4, Step5, null, Step7];
+        const Comp  = steps[step];
+        return Comp ? <Comp/> : null;
+      };
+
+      return (
+        <>
+          <style>{`
+            @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
+            * { box-sizing:border-box; margin:0; padding:0; }
+            input::placeholder { color:#334155; }
+            select option { background:#0f172a; }
+          `}</style>
+          <div style={S.wrap}>
+            <Header />
+            <StepDots total={TOTAL_STEPS} current={step} />
+            <div style={S.card}>{renderStep()}</div>
+          </div>
+        </>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<AlmondDemo />);
+  </script>
+</body>
+</html>
